@@ -339,14 +339,15 @@
                             <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                         </svg>
 
-                        <input
-                            type="password"
-                            id="secret"
-                            name="secret"
-                            placeholder="Enter your setup secret"
-                            autocomplete="off"
-                            required
-                        >
+                      <input
+    type="password"
+    id="secret"
+    name="secret"
+    placeholder="Enter your 48-character setup secret"
+    autocomplete="off"
+    minlength="32"
+    required
+>
 
                     </div>
 

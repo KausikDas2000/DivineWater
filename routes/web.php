@@ -266,18 +266,15 @@ Route::get('/health-check', function () {
 |--------------------------------------------------------------------------
 | Temporary Admin PIN Setup
 |--------------------------------------------------------------------------
-| Remove these routes after successfully generating the admin PIN.
+| Remove these routes after successful PIN generation.
 |--------------------------------------------------------------------------
 */
 
 Route::get('/secure-admin-setup', function () {
 
-    $secret = env('ADMIN_SETUP_SECRET');
+    $secret = trim((string) getenv('ADMIN_SETUP_SECRET'));
 
-    abort_unless(
-        is_string($secret) && strlen($secret) >= 32,
-        404
-    );
+    abort_unless(strlen($secret) >= 32, 404);
 
     return view('admin-setup');
 
@@ -286,40 +283,77 @@ Route::get('/secure-admin-setup', function () {
 
 Route::post('/secure-admin-setup', function (Request $request) {
 
-    $secret = env('ADMIN_SETUP_SECRET');
+    /*
+    |--------------------------------------------------------------------------
+    | Verify Setup Secret
+    |--------------------------------------------------------------------------
+    */
 
-    abort_unless(
-        is_string($secret) &&
-        strlen($secret) >= 32 &&
-        hash_equals($secret, (string) $request->input('secret')),
-        403
-    );
+    $secret = trim((string) getenv('ADMIN_SETUP_SECRET'));
+
+    $submittedSecret = trim((string) $request->input('secret'));
+
+    if (
+        strlen($secret) < 32 ||
+        !hash_equals($secret, $submittedSecret)
+    ) {
+
+        Log::warning('Admin PIN setup rejected: invalid setup secret.');
+
+        abort(403, 'Invalid admin setup secret.');
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Validate PIN
+    |--------------------------------------------------------------------------
+    */
 
     $validated = $request->validate([
         'pin' => ['required', 'digits:4'],
     ]);
 
+
+    /*
+    |--------------------------------------------------------------------------
+    | Generate Secure Admin PIN
+    |--------------------------------------------------------------------------
+    */
+
     try {
 
         DB::table('admin_accounts')->updateOrInsert(
+
             ['id' => 1],
+
             [
                 'name' => 'Divine Water Admin',
+
                 'pin_hash' => Hash::make($validated['pin']),
+
                 'is_active' => 1,
-                'updated_at' => now(),
+
                 'created_at' => now(),
+
+                'updated_at' => now(),
             ]
+
         );
 
+
+        Log::info('Divine Water Admin PIN successfully initialized.');
+
         return response()->view('admin-setup-success');
+
 
     } catch (\Throwable $e) {
 
         Log::error('Admin PIN Setup Failed: ' . $e->getMessage());
 
         return response(
-            'Admin PIN setup failed. Check Render logs.',
+            'Admin PIN setup failed. Please check Render logs.',
             500
         );
 

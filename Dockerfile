@@ -1,30 +1,34 @@
-# Frontend build
+# ==========================================
+# 1. Frontend Build
+# ==========================================
 FROM node:20-bookworm-slim AS frontend
 
 WORKDIR /app
 
 COPY package*.json ./
+
 RUN npm install
 
 COPY . .
+
 RUN npm run build
 
 
-# Composer dependencies
+# ==========================================
+# 2. Composer Dependencies
+# ==========================================
 FROM composer:2 AS vendor
 
 WORKDIR /app
 
 COPY . .
 
-RUN composer install
-    --no-dev
-    --no-interaction
-    --prefer-dist
-    --optimize-autoloader
+RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
 
-# Production application
+# ==========================================
+# 3. Production Application
+# ==========================================
 FROM php:8.2-fpm-bookworm
 
 WORKDIR /var/www/html
@@ -55,6 +59,7 @@ RUN apt-get update && apt-get install -y
     && apt-get clean
     && rm -rf /var/lib/apt/lists/*
 
+
 # Copy Laravel application
 COPY --from=vendor /app /var/www/html
 
@@ -64,12 +69,16 @@ COPY --from=frontend /app/public/build /var/www/html/public/build
 # Copy TiDB SSL certificate
 COPY certs/isrgrootx1.pem /var/www/html/certs/isrgrootx1.pem
 
-# Copy server configuration
+# Copy Nginx configuration
 COPY docker/nginx.conf /etc/nginx/sites-available/default
 
+# Copy Supervisor configuration
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
-# Create required Laravel directories
+
+# ==========================================
+# 4. Laravel Directory Permissions
+# ==========================================
 RUN mkdir -p
     /var/www/html/storage/framework/cache
     /var/www/html/storage/framework/sessions
@@ -80,7 +89,10 @@ RUN mkdir -p
         /var/www/html/storage
         /var/www/html/bootstrap/cache
 
-# Render port
+
+# ==========================================
+# 5. Render Configuration
+# ==========================================
 ENV PORT=10000
 
 EXPOSE 10000

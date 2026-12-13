@@ -209,3 +209,27 @@ Route::prefix('admin')
             ->name('reports');
 
     });
+
+
+
+    use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+Route::get('/db-check', function () {
+    try {
+        DB::connection()->getPdo();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Database connected successfully!',
+            'database' => DB::connection()->getDatabaseName(),
+        ]);
+    } catch (\Throwable $e) {
+        Log::error('Database Connection Failed: ' . $e->getMessage());
+
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Database connection failed. Check Render Logs.',
+        ], 500);
+    }
+});

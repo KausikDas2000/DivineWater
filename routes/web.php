@@ -233,3 +233,12 @@ Route::get('/db-check', function () {
         ], 500);
     }
 });
+
+
+Route::get('/health-check', function () {
+    return response()->json([
+        'status' => 'Laravel is working',
+        'php' => PHP_VERSION,
+        'laravel' => app()->version(),
+    ]);
+});

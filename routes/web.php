@@ -1,6 +1,10 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Http\Request;
 
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\AdminAuthController;
@@ -50,11 +54,9 @@ Route::prefix('admin')
     ->name('admin.')
     ->group(function () {
 
-        // Admin PIN Login Page
         Route::get('/login', [AdminAuthController::class, 'showLogin'])
             ->name('login');
 
-        // Verify Admin PIN
         Route::post('/login', [AdminAuthController::class, 'login'])
             ->name('login.submit');
 
@@ -211,12 +213,16 @@ Route::prefix('admin')
     });
 
 
-
-    use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+/*
+|--------------------------------------------------------------------------
+| Database Connection Check
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/db-check', function () {
+
     try {
+
         DB::connection()->getPdo();
 
         return response()->json([
@@ -224,58 +230,102 @@ Route::get('/db-check', function () {
             'message' => 'Database connected successfully!',
             'database' => DB::connection()->getDatabaseName(),
         ]);
+
     } catch (\Throwable $e) {
+
         Log::error('Database Connection Failed: ' . $e->getMessage());
 
         return response()->json([
             'status' => 'error',
             'message' => 'Database connection failed. Check Render Logs.',
         ], 500);
+
     }
+
 });
 
 
+/*
+|--------------------------------------------------------------------------
+| Application Health Check
+|--------------------------------------------------------------------------
+*/
+
 Route::get('/health-check', function () {
+
     return response()->json([
         'status' => 'Laravel is working',
         'php' => PHP_VERSION,
         'laravel' => app()->version(),
     ]);
+
 });
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+
+/*
+|--------------------------------------------------------------------------
+| Temporary Admin PIN Setup
+|--------------------------------------------------------------------------
+| Remove these routes after successfully generating the admin PIN.
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/secure-admin-setup', function () {
+
+    $secret = env('ADMIN_SETUP_SECRET');
+
     abort_unless(
-        env('ADMIN_SETUP_SECRET'),
+        is_string($secret) && strlen($secret) >= 32,
         404
     );
 
     return view('admin-setup');
-});
+
+})->name('admin.setup');
+
 
 Route::post('/secure-admin-setup', function (Request $request) {
 
+    $secret = env('ADMIN_SETUP_SECRET');
+
     abort_unless(
-        $request->input('secret') === env('ADMIN_SETUP_SECRET'),
+        is_string($secret) &&
+        strlen($secret) >= 32 &&
+        hash_equals($secret, (string) $request->input('secret')),
         403
     );
 
-    $request->validate([
+    $validated = $request->validate([
         'pin' => ['required', 'digits:4'],
     ]);
 
-    DB::table('admin_accounts')->updateOrInsert(
-        ['id' => 1],
-        [
-            'name' => 'Divine Water Admin',
-            'pin_hash' => Hash::make($request->pin),
-            'is_active' => 1,
-            'updated_at' => now(),
-            'created_at' => now(),
-        ]
-    );
+    try {
 
-    return 'Admin PIN successfully generated!';
-});
+        DB::table('admin_accounts')->updateOrInsert(
+            ['id' => 1],
+            [
+                'name' => 'Divine Water Admin',
+                'pin_hash' => Hash::make($validated['pin']),
+                'is_active' => 1,
+                'updated_at' => now(),
+                'created_at' => now(),
+            ]
+        );
+
+        return response()->view('admin-setup-success');
+
+    } catch (\Throwable $e) {
+
+        Log::error('Admin PIN Setup Failed: ' . $e->getMessage());
+
+        return response(
+            'Admin PIN setup failed. Check Render logs.',
+            500
+        );
+
+    }
+
+})
+->middleware('throttle:5,1')
+->name('admin.setup.submit');
+

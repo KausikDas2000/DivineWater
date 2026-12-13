@@ -74,41 +74,25 @@ Route::prefix('admin')
     ->middleware('admin.auth')
     ->group(function () {
 
-        /*
-        |--------------------------------------------------------------------------
-        | Logout
-        |--------------------------------------------------------------------------
-        */
+        // Logout
 
         Route::post('/logout', [AdminAuthController::class, 'logout'])
             ->name('logout');
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Dashboard
-        |--------------------------------------------------------------------------
-        */
+        // Dashboard
 
         Route::get('/', [DashboardController::class, 'index'])
             ->name('dashboard');
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Customer Management
-        |--------------------------------------------------------------------------
-        */
+        // Customer Management
 
         Route::resource('customers', CustomerController::class)
             ->except(['show']);
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Products Management
-        |--------------------------------------------------------------------------
-        */
+        // Products Management
 
         Route::resource('products', ProductController::class)
             ->except(['show']);
@@ -117,20 +101,12 @@ Route::prefix('admin')
             ->name('products.status');
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sales Management
-        |--------------------------------------------------------------------------
-        */
+        // Sales Management
 
         Route::resource('sales', SaleController::class);
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Inventory Management
-        |--------------------------------------------------------------------------
-        */
+        // Inventory Management
 
         Route::get('/inventory', [InventoryController::class, 'index'])
             ->name('inventory.index');
@@ -151,11 +127,7 @@ Route::prefix('admin')
             ->name('inventory.threshold');
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Orders Management
-        |--------------------------------------------------------------------------
-        */
+        // Orders Management
 
         Route::resource('orders', OrderController::class);
 
@@ -163,11 +135,7 @@ Route::prefix('admin')
             ->name('orders.status');
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Payments Management
-        |--------------------------------------------------------------------------
-        */
+        // Payments Management
 
         Route::get('/payments', [PaymentController::class, 'index'])
             ->name('payments.index');
@@ -182,11 +150,7 @@ Route::prefix('admin')
             ->name('payments.show');
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Contact Enquiries
-        |--------------------------------------------------------------------------
-        */
+        // Contact Enquiries
 
         Route::get('/enquiries', [ContactEnquiryController::class, 'index'])
             ->name('enquiries.index');
@@ -201,11 +165,7 @@ Route::prefix('admin')
             ->name('enquiries.destroy');
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Business Reports
-        |--------------------------------------------------------------------------
-        */
+        // Business Reports
 
         Route::get('/reports', [ReportController::class, 'index'])
             ->name('reports');
@@ -266,15 +226,25 @@ Route::get('/health-check', function () {
 |--------------------------------------------------------------------------
 | Temporary Admin PIN Setup
 |--------------------------------------------------------------------------
-| Remove these routes after successful PIN generation.
+| Remove these routes after successful PIN initialization.
 |--------------------------------------------------------------------------
 */
 
 Route::get('/secure-admin-setup', function () {
 
-    $secret = trim((string) getenv('ADMIN_SETUP_SECRET'));
+    $secret = (string) (
+        config('services.admin_setup_secret')
+        ?: getenv('ADMIN_SETUP_SECRET')
+        ?: ''
+    );
 
-    abort_unless(strlen($secret) >= 32, 404);
+    if (strlen($secret) < 32) {
+
+        Log::error('Admin setup unavailable: setup secret is missing or too short.');
+
+        abort(404);
+
+    }
 
     return view('admin-setup');
 
@@ -285,20 +255,34 @@ Route::post('/secure-admin-setup', function (Request $request) {
 
     /*
     |--------------------------------------------------------------------------
+    | Retrieve Setup Secret
+    |--------------------------------------------------------------------------
+    */
+
+    $configuredSecret = (string) (
+        config('services.admin_setup_secret')
+        ?: getenv('ADMIN_SETUP_SECRET')
+        ?: ''
+    );
+
+    $submittedSecret = (string) $request->input('secret', '');
+
+    /*
+    |--------------------------------------------------------------------------
     | Verify Setup Secret
     |--------------------------------------------------------------------------
     */
 
-    $secret = trim((string) getenv('ADMIN_SETUP_SECRET'));
-
-    $submittedSecret = trim((string) $request->input('secret'));
-
     if (
-        strlen($secret) < 32 ||
-        !hash_equals($secret, $submittedSecret)
+        strlen($configuredSecret) < 32 ||
+        !hash_equals($configuredSecret, $submittedSecret)
     ) {
 
-        Log::warning('Admin PIN setup rejected: invalid setup secret.');
+        Log::warning('Admin PIN setup rejected: secret verification failed.', [
+            'configured' => strlen($configuredSecret) >= 32,
+            'configured_length' => strlen($configuredSecret),
+            'submitted_length' => strlen($submittedSecret),
+        ]);
 
         abort(403, 'Invalid admin setup secret.');
 
@@ -307,7 +291,7 @@ Route::post('/secure-admin-setup', function (Request $request) {
 
     /*
     |--------------------------------------------------------------------------
-    | Validate PIN
+    | Validate Admin PIN
     |--------------------------------------------------------------------------
     */
 
@@ -330,23 +314,17 @@ Route::post('/secure-admin-setup', function (Request $request) {
 
             [
                 'name' => 'Divine Water Admin',
-
                 'pin_hash' => Hash::make($validated['pin']),
-
                 'is_active' => 1,
-
                 'created_at' => now(),
-
                 'updated_at' => now(),
             ]
 
         );
 
-
         Log::info('Divine Water Admin PIN successfully initialized.');
 
         return response()->view('admin-setup-success');
-
 
     } catch (\Throwable $e) {
 
@@ -360,6 +338,5 @@ Route::post('/secure-admin-setup', function (Request $request) {
     }
 
 })
-->middleware('throttle:5,1')
-->name('admin.setup.submit');
-
+    ->middleware('throttle:5,1')
+    ->name('admin.setup.submit');

@@ -14,6 +14,8 @@ return [
     |
     */
 
+    'admin_setup_secret' => env('ADMIN_SETUP_SECRET'),
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],

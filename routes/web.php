@@ -242,3 +242,40 @@ Route::get('/health-check', function () {
         'laravel' => app()->version(),
     ]);
 });
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+
+Route::get('/secure-admin-setup', function () {
+    abort_unless(
+        env('ADMIN_SETUP_SECRET'),
+        404
+    );
+
+    return view('admin-setup');
+});
+
+Route::post('/secure-admin-setup', function (Request $request) {
+
+    abort_unless(
+        $request->input('secret') === env('ADMIN_SETUP_SECRET'),
+        403
+    );
+
+    $request->validate([
+        'pin' => ['required', 'digits:4'],
+    ]);
+
+    DB::table('admin_accounts')->updateOrInsert(
+        ['id' => 1],
+        [
+            'name' => 'Divine Water Admin',
+            'pin_hash' => Hash::make($request->pin),
+            'is_active' => 1,
+            'updated_at' => now(),
+            'created_at' => now(),
+        ]
+    );
+
+    return 'Admin PIN successfully generated!';
+});
